@@ -49,6 +49,36 @@ pnpm install
 
 ## 环境配置
 
+项目支持多环境配置，会根据 `NODE_ENV` 自动加载对应的环境文件：
+
+### 环境文件优先级
+1. `.env.{NODE_ENV}.local` (最高优先级，不应提交到版本控制)
+2. `.env.{NODE_ENV}` (环境特定配置)
+3. `.env.local` (本地覆盖，不应提交到版本控制)
+4. `.env` (默认配置，最低优先级)
+
+### 可用环境
+- **development** - 开发环境 (端口: 3000, 宽松的rate limit)
+- **test** - 测试环境 (端口: 3001, 严格的rate limit)
+- **staging** - 预发布环境 (端口: 4000)
+- **production** - 生产环境 (端口: 8080, 使用环境变量)
+
+### 环境切换命令
+```bash
+# 开发环境
+pnpm dev
+
+# 测试环境  
+pnpm dev:test
+
+# 预发布环境
+pnpm dev:staging
+
+# 生产环境构建和运行
+pnpm build
+pnpm start:production
+```
+
 复制 `.env.example` 到 `.env` 并根据需要修改配置：
 
 ```bash

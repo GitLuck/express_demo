@@ -3,8 +3,11 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-const app_1 = __importDefault(require("./app"));
+const environment_1 = require("./config/environment");
 const config_1 = require("./config");
+const app_1 = __importDefault(require("./app"));
+(0, environment_1.loadEnvironment)();
+(0, environment_1.validateEnvironment)();
 const PORT = config_1.config.app.port;
 const server = app_1.default.listen(PORT, () => {
     console.log(`🚀 Server running on port ${PORT} in ${config_1.config.app.env} mode`);

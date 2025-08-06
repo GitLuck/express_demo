@@ -1,2 +1,7 @@
 node_modules/
 .DS_Store
+dist/
+
+# Environment files (local overrides should not be committed)
+.env.local
+.env.*.local

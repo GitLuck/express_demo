@@ -1,5 +1,10 @@
-import app from './app';
+import { loadEnvironment, validateEnvironment } from './config/environment';
 import { config } from './config';
+import app from './app';
+
+// Load environment configuration before anything else
+loadEnvironment();
+validateEnvironment();
 
 const PORT = config.app.port;
 

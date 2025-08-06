@@ -4,15 +4,11 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 import compression from 'compression';
 import rateLimit from 'express-rate-limit';
-import dotenv from 'dotenv';
 
 import { errorHandler } from './middleware/errorHandler';
 import { notFoundHandler } from './middleware/notFoundHandler';
 import { apiRoutes } from './routes';
 import { config } from './config';
-
-// Load environment variables
-dotenv.config();
 
 const app: Application = express();
 
@@ -32,10 +28,14 @@ const limiter = rateLimit({
   windowMs: config.rateLimit.window * 60 * 1000, // minutes to ms
   max: config.rateLimit.max,
   message: {
-    error: 'Too many requests from this IP, please try again later.'
-  }
+    success: false,
+    error: 'Too many requests from this IP, please try again later.',
+    timestamp: new Date().toISOString()
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
 });
-app.use('/api', limiter);
+app.use(limiter);
 
 // Logging
 app.use(morgan(config.app.env === 'production' ? 'combined' : 'dev'));
@@ -57,13 +57,32 @@ app.get('/health', (_req, res) => {
   });
 });
 
+// Debug endpoint
+app.get('/debug/config', (_req, res) => {
+  res.status(200).json({
+    environment: config.app.env,
+    environmentFlags: {
+      isDevelopment: config.app.isDevelopment,
+      isTest: config.app.isTest,
+      isStaging: config.app.isStaging,
+      isProduction: config.app.isProduction
+    },
+    rateLimitConfig: config.rateLimit,
+    databaseConfig: {
+      host: config.database.host,
+      port: config.database.port,
+      name: config.database.name
+    }
+  });
+});
+
 // API routes
 app.use(`/api/${config.app.apiVersion}`, apiRoutes);
 
 // 404 handler
 app.use(notFoundHandler);
 
-// Error handling middleware (must be last)
+// Error handling middleware
 app.use(errorHandler);
 
 export default app;
