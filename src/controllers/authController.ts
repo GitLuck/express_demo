@@ -3,6 +3,8 @@ import bcrypt from 'bcryptjs';
 import { JWTService } from '../utils/jwt';
 import { UserRole, AuthResponse, LoginRequest, RegisterRequest } from '../types/index';
 import { sendSuccess, sendError } from '../utils/response';
+import { redisService } from '../config/redis';
+import { getConfig } from '../config/environment';
 
 // 模拟用户数据库（实际项目中应该使用真实数据库）
 interface User {
@@ -34,9 +36,6 @@ const users: User[] = [
   }
 ];
 
-// 刷新令牌存储（生产环境中应使用Redis等）
-const refreshTokens = new Set<string>();
-
 export class AuthController {
   /**
    * 用户注册
@@ -44,6 +43,7 @@ export class AuthController {
   static async register(req: Request<{}, AuthResponse, RegisterRequest>, res: Response<AuthResponse>) {
     try {
       const { email, password, role = UserRole.USER } = req.body;
+      const config = getConfig();
 
       // 检查用户是否已存在
       const existingUser = users.find(user => user.email === email);
@@ -52,7 +52,7 @@ export class AuthController {
       }
 
       // 密码加密
-      const saltRounds = 12;
+      const saltRounds = config.bcrypt.saltRounds;
       const hashedPassword = await bcrypt.hash(password, saltRounds);
 
       // 创建新用户
@@ -78,8 +78,9 @@ export class AuthController {
         userId: newUser.id
       });
 
-      // 存储刷新令牌
-      refreshTokens.add(refreshToken);
+      // 存储刷新令牌到Redis（7天过期）
+      const refreshExpiresInSeconds = 7 * 24 * 60 * 60; // 7天
+      await redisService.setRefreshToken(refreshToken, newUser.id, refreshExpiresInSeconds);
 
       return sendSuccess(res, {
         user: {
@@ -127,8 +128,9 @@ export class AuthController {
         userId: user.id
       });
 
-      // 存储刷新令牌
-      refreshTokens.add(refreshToken);
+      // 存储刷新令牌到Redis（7天过期）
+      const refreshExpiresInSeconds = 7 * 24 * 60 * 60; // 7天
+      await redisService.setRefreshToken(refreshToken, user.id, refreshExpiresInSeconds);
 
       return sendSuccess(res, {
         user: {
@@ -157,17 +159,27 @@ export class AuthController {
         return sendError(res, '缺少刷新令牌', 400);
       }
 
-      // 检查刷新令牌是否存在
-      if (!refreshTokens.has(refreshToken)) {
+      // 检查刷新令牌是否存在于Redis中
+      const userId = await redisService.getRefreshToken(refreshToken);
+      if (!userId) {
         return sendError(res, '无效的刷新令牌', 401);
       }
 
       // 验证刷新令牌
-      const decoded = JWTService.verifyRefreshToken(refreshToken);
+      let decoded;
+      try {
+        decoded = JWTService.verifyRefreshToken(refreshToken);
+      } catch (error) {
+        // 令牌无效，从Redis中删除
+        await redisService.deleteRefreshToken(refreshToken, userId);
+        return sendError(res, '无效的刷新令牌', 401);
+      }
       
       // 查找用户
       const user = users.find(u => u.id === decoded.userId);
       if (!user) {
+        // 用户不存在，删除令牌
+        await redisService.deleteRefreshToken(refreshToken, userId);
         return sendError(res, '用户不存在', 404);
       }
 
@@ -178,14 +190,16 @@ export class AuthController {
         role: user.role
       });
 
-      // 可选：生成新的刷新令牌
+      // 生成新的刷新令牌
       const newRefreshToken = JWTService.generateRefreshToken({
         userId: user.id
       });
 
-      // 移除旧的刷新令牌，添加新的
-      refreshTokens.delete(refreshToken);
-      refreshTokens.add(newRefreshToken);
+      // 删除旧的刷新令牌，添加新的到Redis
+      await redisService.deleteRefreshToken(refreshToken, userId);
+      
+      const refreshExpiresInSeconds = 7 * 24 * 60 * 60; // 7天
+      await redisService.setRefreshToken(newRefreshToken, user.id, refreshExpiresInSeconds);
 
       return sendSuccess(res, {
         token: newToken,
@@ -206,8 +220,11 @@ export class AuthController {
       const { refreshToken } = req.body;
 
       if (refreshToken) {
-        // 移除刷新令牌
-        refreshTokens.delete(refreshToken);
+        // 从Redis中移除刷新令牌
+        const userId = await redisService.getRefreshToken(refreshToken);
+        if (userId) {
+          await redisService.deleteRefreshToken(refreshToken, userId);
+        }
       }
 
       return sendSuccess(res, null, '退出登录成功');
@@ -257,6 +274,7 @@ export class AuthController {
       }
 
       const { currentPassword, newPassword } = req.body;
+      const config = getConfig();
 
       // 查找用户
       const user = users.find(u => u.id === req.user!.userId);
@@ -271,12 +289,15 @@ export class AuthController {
       }
 
       // 加密新密码
-      const saltRounds = 12;
+      const saltRounds = config.bcrypt.saltRounds;
       const hashedNewPassword = await bcrypt.hash(newPassword, saltRounds);
 
       // 更新密码
       user.password = hashedNewPassword;
       user.updatedAt = new Date();
+
+      // 可选：使所有刷新令牌失效，强制重新登录
+      await redisService.deleteAllUserRefreshTokens(user.id);
 
       return sendSuccess(res, null, '密码修改成功');
 

@@ -1,13 +1,14 @@
 import jwt, { JwtPayload, SignOptions } from 'jsonwebtoken';
 import type { StringValue } from 'ms';
 import { JWTPayload, UserRole } from '../types/index';
-import { config } from '../config/index';
+import { getConfig } from '../config/environment';
 
 export class JWTService {
   /**
    * 生成JWT令牌
    */
   static generateToken(payload: { userId: string; email: string; role: UserRole }): string {
+    const config = getConfig();
     const secret = config.jwt.secret;
     const expiresIn = config.jwt.expiresIn as StringValue;
     
@@ -26,6 +27,7 @@ export class JWTService {
    */
   static verifyToken(token: string): JWTPayload {
     try {
+      const config = getConfig();
       const secret = config.jwt.secret;
       const decoded = jwt.verify(token, secret, { algorithms: ['HS256'] }) as JwtPayload;
       
@@ -79,10 +81,12 @@ export class JWTService {
    * 生成刷新令牌
    */
   static generateRefreshToken(payload: { userId: string }): string {
-    const secret = config.jwt.secret;
+    const config = getConfig();
+    const secret = config.jwt.refreshSecret;
+    const expiresIn = config.jwt.refreshExpiresIn as StringValue;
     
     const options: SignOptions = {
-      expiresIn: '7d',
+      expiresIn,
       algorithm: 'HS256'
     };
     
@@ -94,7 +98,8 @@ export class JWTService {
    */
   static verifyRefreshToken(token: string): { userId: string; iat?: number; exp?: number } {
     try {
-      const secret = config.jwt.secret;
+      const config = getConfig();
+      const secret = config.jwt.refreshSecret;
       const decoded = jwt.verify(token, secret, { algorithms: ['HS256'] }) as JwtPayload;
       
       if (!decoded.userId) {
