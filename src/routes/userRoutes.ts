@@ -1,13 +1,27 @@
 import { Router } from 'express';
 import { UserController } from '../controllers/userController';
+import { authenticate, authorize } from '../middleware/auth';
+import { UserRole } from '../types/index';
 
 const router: Router = Router();
 const userController = new UserController();
 
-router.get('/', userController.getUsers);
-router.get('/:id', userController.getUserById);
-router.post('/', userController.createUser);
-router.put('/:id', userController.updateUser);
-router.delete('/:id', userController.deleteUser);
+// 对所有用户路由应用认证中间件
+router.use(authenticate);
 
-export { router as userRoutes };
+// 获取所有用户（需要管理员权限）
+router.get('/', authorize(UserRole.ADMIN), userController.getUsers);
+
+// 获取指定用户（已认证即可访问）
+router.get('/:id', userController.getUserById);
+
+// 创建用户（需要管理员权限）
+router.post('/', authorize(UserRole.ADMIN), userController.createUser);
+
+// 更新用户（需要管理员权限）
+router.put('/:id', authorize(UserRole.ADMIN), userController.updateUser);
+
+// 删除用户（需要管理员权限）
+router.delete('/:id', authorize(UserRole.ADMIN), userController.deleteUser);
+
+export default router;

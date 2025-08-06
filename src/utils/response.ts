@@ -53,3 +53,27 @@ export const asyncHandler = (fn: Function) => {
     Promise.resolve(fn(req, res, next)).catch(next);
   };
 };
+
+/**
+ * 发送成功响应
+ */
+export const sendSuccess = <T>(
+  res: Response,
+  data: T,
+  message: string = 'Success',
+  statusCode: number = 200
+): void => {
+  sendResponse(res, statusCode, message, data);
+};
+
+/**
+ * 发送错误响应
+ */
+export const sendError = (
+  res: Response,
+  message: string = 'Error',
+  statusCode: number = 500,
+  data?: any
+): void => {
+  sendResponse(res, statusCode, message, data);
+};
